@@ -117,7 +117,7 @@ const COPY = {
     presetFlash: 'flash 模式', presetPro: 'pro 模式',
     flashProvider: 'flash provider', flashModel: 'flash 模型', proProvider: 'pro provider', proModel: 'pro 模型',
     routeDefault: '默认', routeHint: '留空跟随该档位内置默认；自定义 provider 先在 DSH 里配置一次。',
-    updateTitle: '版本与更新', updateCurrent: '当前版本', updateLatest: 'npm 最新', updateAvailable: '发现新版本', updateNone: '已是最新', updateFailed: 'npm 查询失败', updateHint: '市场目录可能缓存滞后；这里直接查询 npm。安装/回滚由 dsh plugin 完成。', updateInstall: '升级命令', updateRollback: '回滚命令',
+    updateTitle: '版本与更新', updateCurrent: '当前版本', updateLatest: 'GitHub 最新', updateAvailable: '发现新版本', updateNone: '已是最新', updateFailed: 'GitHub 查询失败', updateHint: '当前为 kaiye2343/dsh-codex-adapter 兼容分支（基于 zx-yk/dsh-codex-adapter 与 ZSeven-W/dsh-crew 二改）；这里直接检查 GitHub 仓库 main 分支。更新构建后请重启 DSH。', updateInstall: '更新命令', updateRollback: '回退命令',
     builtInPresetNames: { standard: '标准模式', ptc: 'PTC 模式', minimal: '极简模式', cordis: '创造模式' } as Record<string, string>,
     multimodal: '多模态',
     visionProvider: '视觉 provider', visionModel: '视觉模型', imagegenProvider: '生图 provider',
@@ -192,9 +192,9 @@ const COPY = {
         restore: '删除 ~/.codex/ 下的 ds-flash / ds-pro 角色与 dsh 命令文件（角色文件先备份）',
       },
       agy: {
-        install: '把 dsh-adapter MCP server 注册进 ~/.gemini/config/mcp_config.json，并将 ds-flash / ds-pro 代理与 dsh-config / dsh-status skills 复制到 ~/.gemini/config/agents 与 skills（修改前自动备份）',
-        update: '重新覆盖 MCP 配置、代理与 skills（插件路径或配置变更后用）；原文件先备份',
-        restore: '从 ~/.gemini/config 移除 dsh-adapter 的 mcp_config.json 条目、ds-flash / ds-pro 代理与 dsh-config / dsh-status skills（修改前备份）',
+        install: '安装一体化插件包到 ~/.gemini/config/plugins/dsh-adapter/：薄 MCP 客户端 dsh-adapter_hub、AGENTS.md 委派规则、ds-flash / ds-pro 子代理与 3 个 Skills，并自动迁移旧版散落配置（修改前自动备份）',
+        update: '重新同步 ~/.gemini/config/plugins/dsh-adapter/ 插件包（dsh-adapter_hub、AGENTS.md 规则、子代理与 Skills），并迁移旧版散落配置（插件路径或配置变更后用）；原文件先备份',
+        restore: '移除 ~/.gemini/config/plugins/dsh-adapter/ 插件包（dsh-adapter_hub、AGENTS.md 规则、ds-flash / ds-pro 子代理与 3 个 Skills）并清理旧版散落配置（修改前备份）',
       },
       grok: {
         install: '把 dsh-adapter MCP server 段写入 ~/.grok/config.toml，并将 ds-flash / ds-pro 代理与 dsh-config / dsh-status 命令复制到 ~/.grok/agents 与 commands（修改前自动备份）。提示：grok 出于安全设计，在未信任的项目目录里不会启动仓库级 MCP server —— 全局安装不受影响，但在未信任目录里用 grok mcp doctor 检查时会看到 "folder untrusted"，换个目录或加 --trust 即可。',
@@ -226,7 +226,7 @@ const COPY = {
     presetFlash: 'flash preset', presetPro: 'pro preset',
     flashProvider: 'flash provider', flashModel: 'flash model', proProvider: 'pro provider', proModel: 'pro model',
     routeDefault: 'default', routeHint: 'Empty follows the tier built-in default; configure a custom provider in DSH first.',
-    updateTitle: 'Version & updates', updateCurrent: 'Installed', updateLatest: 'npm latest', updateAvailable: 'Update available', updateNone: 'Up to date', updateFailed: 'npm lookup failed', updateHint: 'The marketplace catalog can lag; this checks npm directly. Install/rollback is done by dsh plugin.', updateInstall: 'Upgrade command', updateRollback: 'Rollback command',
+    updateTitle: 'Version & updates', updateCurrent: 'Installed', updateLatest: 'GitHub latest', updateAvailable: 'Update available', updateNone: 'Up to date', updateFailed: 'GitHub lookup failed', updateHint: 'Running the kaiye2343/dsh-codex-adapter fork (forked from zx-yk/dsh-codex-adapter & ZSeven-W/dsh-crew); checks main on GitHub directly. Restart DSH after rebuilding.', updateInstall: 'Update command', updateRollback: 'Rollback command',
     builtInPresetNames: { standard: 'Standard mode', ptc: 'PTC mode', minimal: 'Minimal mode', cordis: 'Creator mode' } as Record<string, string>,
     multimodal: 'Multimodal',
     visionProvider: 'Vision provider', visionModel: 'Vision model', imagegenProvider: 'Image-gen provider',
@@ -301,9 +301,9 @@ const COPY = {
         restore: 'Delete ds-flash / ds-pro roles and dsh prompts from ~/.codex/ (roles backed up first)',
       },
       agy: {
-        install: 'Register the dsh-adapter MCP server in ~/.gemini/config/mcp_config.json and copy ds-flash / ds-pro agents plus dsh-config / dsh-status skills into ~/.gemini/config/agents and skills (backed up first)',
-        update: 'Re-write the MCP entry, agents and skills (after path/config changes); originals backed up',
-        restore: 'Remove the dsh-adapter mcp_config.json entry, ds-flash / ds-pro agents and dsh-config / dsh-status skills from ~/.gemini/config (backed up first)',
+        install: 'Install the unified plugin bundle into ~/.gemini/config/plugins/dsh-adapter/ (thin MCP client dsh-adapter_hub, AGENTS.md routing rule, ds-flash / ds-pro agents, and 3 skills) and migrate legacy loose entries (backed up first)',
+        update: 'Re-sync the ~/.gemini/config/plugins/dsh-adapter/ bundle (dsh-adapter_hub, AGENTS.md rule, agents and skills) and migrate legacy loose entries after path/config changes; originals backed up',
+        restore: 'Remove the ~/.gemini/config/plugins/dsh-adapter/ bundle (dsh-adapter_hub, AGENTS.md rule, ds-flash / ds-pro agents and 3 skills) and clean up legacy loose entries (backed up first)',
       },
       grok: {
         install: 'Write the dsh-adapter MCP server section into ~/.grok/config.toml and copy ds-flash / ds-pro agents plus dsh-config / dsh-status commands into ~/.grok/agents and commands (backed up first). Note: by security design grok does not start repo-level MCP servers in untrusted project directories — a global install is unaffected, but grok mcp doctor reports "folder untrusted" in an untrusted directory; change directory or pass --trust.',
@@ -1286,10 +1286,13 @@ function WorkersPanel({ ctx }: { ctx: any }) {
       {updateInfo && (<>
         <div style={S.group}>{copy.updateTitle}</div>
         {block(copy.updateTitle, (<>
+          {updateInfo.repo && (
+            <div style={{ fontSize: 11, opacity: 0.6, lineHeight: 1.6 }}>repo: <code>{updateInfo.repo}</code></div>
+          )}
           <div style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.7 }}>
-            {copy.updateCurrent}: <code>{updateInfo.current ?? '?'}</code>
+            {copy.updateCurrent}: <code>{updateInfo.current ?? '?'}{updateInfo.current_commit ? `@${updateInfo.current_commit}` : ''}</code>
             {' · '}
-            {copy.updateLatest}: <code>{updateInfo.latest ?? '?'}</code>
+            {copy.updateLatest}: <code>{updateInfo.latest ?? '?'}{updateInfo.latest_commit ? `@${updateInfo.latest_commit}` : ''}</code>
             {' · '}
             {updateInfo.ok === false ? copy.updateFailed : updateInfo.update_available ? copy.updateAvailable : copy.updateNone}
           </div>
@@ -1310,7 +1313,7 @@ function WorkersPanel({ ctx }: { ctx: any }) {
               options={[{ value: 'flash', label: copy.tierFlash }, { value: 'pro', label: copy.tierPro }]} /></label>
           <label style={S.field}><span style={S.fieldLabel}>{copy.effort}</span>
             <CustomSelect value={config.default_effort} onChange={(v) => field('default_effort', v)}
-              options={[{ value: 'off' }, { value: 'high' }, { value: 'max' }]} /></label>
+              options={[{ value: 'off' }, { value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: 'xhigh' }, { value: 'max' }]} /></label>
           <label style={S.field}><span style={S.fieldLabel}>{copy.tierPolicy}</span>
             <CustomSelect value={config.tier_policy} onChange={(v) => field('tier_policy', v)}
               options={(['auto', 'flash-only', 'pro-only'] as const).map((p) => ({ value: p, label: copy.tierPolicyDesc[p] }))} /></label>

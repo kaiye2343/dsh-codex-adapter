@@ -5,7 +5,7 @@
 <h1 align="center">DSH Adapter</h1>
 
 <p align="center">
-  <sub><a href="https://github.com/ZSeven-W/dsh-crew">dsh-crew</a> 的独立分支（MIT）&mdash; 见 <a href="./NOTICE">NOTICE</a>。</sub>
+  <sub>二改的二改：原作 <a href="https://github.com/ZSeven-W/dsh-crew">ZSeven-W/dsh-crew</a> &rarr; 一次分支 <a href="https://github.com/zx-yk/dsh-codex-adapter">zx-yk/dsh-codex-adapter</a> &rarr; 本二次分支 <a href="https://github.com/kaiye2343/dsh-codex-adapter">kaiye2343/dsh-codex-adapter</a>（适配 DSH 0.3.x（&lt; 0.4.0）、第三方模型渠道插件与一体化 Antigravity 插件打包）。MIT &mdash; 见 <a href="./NOTICE">NOTICE</a>。</sub>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>npm: <code>@zoraxylia/dsh-codex-adapter</code> &middot; 当前版本 <code data-adapter-version>0.2.14</code> &middot; 需要 DSH <code>0.2.2-rc.1+</code>（hub 模式）</sub>
+  <sub>Fork: <code>kaiye2343/dsh-codex-adapter</code> &middot; 当前版本 <code data-adapter-version>0.2.14</code> &middot; 需要 DSH <code>0.2.2-rc.1+</code>（hub 模式）</sub>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/zx-yk/dsh-codex-adapter?color=64748b" alt="License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/kaiye2343/dsh-codex-adapter?color=64748b" alt="License" /></a>
   <img src="https://img.shields.io/badge/DSH-hub--only-4c8dff" alt="Hub only" />
 </p>
 
@@ -33,7 +33,7 @@
 </p>
 <p align="center"><sub>设置 → DSH Adapter → 集成：每个宿主一行，带状态色点，每次操作的结果就地显示。</sub></p>
 
-> 兼容性：在 DSH `0.2.2-rc.5` 上实测通过。更老的宿主仍可做普通派发，但可能没有 `agents.resume` / `agent.steer`，此时 `dsh_worker_continue` 与 `dsh_worker_message` 会直接报错而不是假装成功。详见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)。
+> 兼容性：已在 DSH `0.3.0-rc.2` 上实测通过，支持范围覆盖 `0.2.2-rc.1+` 至 `< 0.4.0`（全部 `0.3.x` 版本）。本分支额外适配了 DSH 0.3 的路由级 `auth`/`peer` 鉴权、Cordis 4 严格注入下的版本探测，以及第三方模型渠道插件的 7 档推理强度（含 `xhigh`）与自动夹逼。更老的宿主仍可做普通派发，但可能没有 `agents.resume` / `agent.steer`，此时 `dsh_worker_continue` 与 `dsh_worker_message` 会直接报错而不是假装成功。详见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)。
 
 ## Worker 会话
 
@@ -53,13 +53,16 @@ hub worker 就是一个真实的 DSH agent 会话：`dsh_worker_continue`、`dsh
 
 ## 快速开始
 
-1. **把插件装进 DSH**
+1. **把本分支插件装进 DSH**
 
    ```bash
-   dsh plugin --profile desktop add @zoraxylia/dsh-codex-adapter
+   git clone https://github.com/kaiye2343/dsh-codex-adapter.git
+   cd dsh-codex-adapter
+   pnpm install && npm run build
+   dsh plugin --profile desktop add link:"$(pwd)"
    ```
 
-   （从市场安装的是同一个包；两条路最终都落到 DSH profile 里。）
+   （也可使用上游 npm 包 `dsh plugin --profile desktop add @zoraxylia/dsh-codex-adapter`，但 DSH `0.3.x（< 0.4.0）` 与一体化 Antigravity 插件包需使用本分支。）
 
 2. **启动 DSH，打开 设置 → DSH Adapter**
 
@@ -71,7 +74,8 @@ hub worker 就是一个真实的 DSH agent 会话：`dsh_worker_continue`、`dsh
    |---|---|
    | Claude Code | `~/.claude/settings.json` 里的本地 marketplace + 启用插件 + MCP 权限，可选状态栏 HUD |
    | Codex | `~/.codex/agents` 下的 `ds-flash` / `ds-pro` 角色、prompts，以及全局 `[mcp_servers.dsh-adapter]`（可开关） |
-   | Antigravity / Grok | 对应 CLI 的 MCP 注册 |
+   | Antigravity | 安装一体化插件包到 `~/.gemini/config/plugins/dsh-adapter/`（含薄 MCP 客户端 `dsh-adapter_hub`、自动委派规则 `AGENTS.md`、`ds-flash` / `ds-pro` 子代理与 3 个 Skills，详见 [agy/README.zh-CN.md](./agy/README.zh-CN.md)），并自动清理旧版散落配置 |
+   | Grok | 对应 CLI 的 MCP 注册、agent 与 slash 命令 |
 
    重启一次宿主客户端。Codex 桌面端和 CLI 共用同一份 `~/.codex`，装一次两边都能用。
 
@@ -143,6 +147,10 @@ spawn ds-pro 审查 db/migrations 下的迁移并列出风险
 /dsh-config      # 会话级档位 / 模式 / 路由设置
 ```
 
+### Antigravity
+
+点击「设置 → DSH Adapter → 集成 → 安装 / 更新 Antigravity」后，会自动写入一体化插件包 `~/.gemini/config/plugins/dsh-adapter/`（包含薄 MCP 客户端 `dsh-adapter_hub`、常驻委派规则、`ds-flash` / `ds-pro` 子代理与 3 个 Skills），可在 Antigravity 插件管理器中统一启停。详细说明见 [agy/README.zh-CN.md](./agy/README.zh-CN.md)。
+
 ### 工具列表
 
 | 工具 | 作用 |
@@ -181,10 +189,10 @@ npm run caps:sync -- --provider <id> --write   # 写入 DSH profile
 |---|---|---|
 | `mode` | `hub` | `hub` 要求 DSH；`auto` 可回落独立进程；`standalone` 永不使用 hub |
 | `default_tier` | `flash` | 未指定档位时使用 |
-| `default_effort` | `high` | `off` / `high` / `max` |
+| `default_effort` | `high` | `off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`（按模型能力自动夹逼） |
 | `default_timeout_seconds` | `1800` | 单任务上限（由 hub 强制执行） |
 | `stall_timeout_seconds` | `600` | hub 任务超过该时长没有任何会话事件即判失败 |
-| `tier_policy` | `auto` | `flash-only` / `pro-only` 强制约束所有派发 |
+| `tier_policy` | `flash-only` | 默认 `flash-only`（仅限 flash）；可切换为 `auto` 或 `pro-only` |
 | `escalate_on_failure` | `false` | flash 失败后自动用 pro 重试一次 |
 | `preset_flash` / `preset_pro` | `default` | hub worker 挂载的 Agent 预设 |
 | `idle_release_seconds` | `300` | 任务结束后保留热会话（warm）的时长，0 表示立即释放 |
@@ -209,9 +217,9 @@ DSH 的聊天模型是纯文本的，桥接让它们在不离开 harness 的前�
 
 - **实时看板**：按工作区分组，显示状态、步骤、当前工具、token 和任务摘要。点击任意行展开事件流（工具名与参数、结果、助手文本），运行中每 2 秒自动刷新。
 - **持久历史**：终态任务只写一次到 `~/.config/dsh-adapter/history.jsonl`（2000 条 / 8 MB 上限），由 `GET /history` 提供档位/状态/来源过滤、分页与聚合；首次启动会从现有 status shard 回填。
-- **版本与更新**：设置页直接查 npm（不依赖市场目录缓存），并排显示“当前安装版本 / npm 最新”，给出升级与回滚命令。插件本身不安装任何东西——安装与回滚始终由 `dsh plugin` 完成。
+- **版本与更新**：设置页直接检查 GitHub 上的 `kaiye2343/dsh-codex-adapter`（`main` 分支），并排显示当前版本 / GitHub 最新（含 commit），更新命令为 `git pull --ff-only origin main && npm run build`，回退命令为 `git checkout <commit-or-tag> && npm run build`。插件本身不安装任何东西——构建后请重启 DSH。
 - **护栏**：worker→worker 嵌套按 origin chain 限制（默认深度 3）；同一工作区已有写入任务时，第二个派发会被拒绝并给出持有者信息，而不是静默排队。
-- **路由信任**：每个 hub HTTP 路由先问 DSH 的 `ctx.connection.requestRejection()`（Host/Origin 围栏加浏览器认证），所以浏览器里打开的页面无法驱动 loopback API。打包的 MCP 客户端只走 loopback、不带浏览器标记，本地通道照常可用。
+- **路由信任**：在 DSH `0.3.0+` 上通过路由级 `hubRouteAuth` + `peer` 校验（放行带合法 `x-dsh-adapter-token` 的本机非浏览器回环请求，其余交由宿主浏览器鉴权与 Host/Origin 围栏拦截），在 `0.2.2` 上回落至 `ctx.connection.requestRejection()`，确保浏览器页面无法驱动 loopback API，同时本地打包的 MCP 客户端照常可用。
 
 ## 架构
 
@@ -256,4 +264,4 @@ npm run caps:sync          # 对比本地与上游模型能力
 
 ## 许可
 
-MIT。分支自 [ZSeven-W/dsh-crew](https://github.com/ZSeven-W/dsh-crew)，上游版权与署名保留在 [NOTICE](./NOTICE) 与原始 [LICENSE](./LICENSE) 中。
+MIT。基于 [zx-yk/dsh-codex-adapter](https://github.com/zx-yk/dsh-codex-adapter) 与 [ZSeven-W/dsh-crew](https://github.com/ZSeven-W/dsh-crew) 分支维护，上游版权与署名保留在 [NOTICE](./NOTICE) 与原始 [LICENSE](./LICENSE) 中。

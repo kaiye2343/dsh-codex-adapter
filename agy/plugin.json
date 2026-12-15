@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "dsh-adapter",
+  "displayName": "DSH Adapter（及其大肥鱼？！）",
+  "version": "1.0.0",
+  "description": "Antigravity client plugin for kaiye2343/dsh-codex-adapter. Bundles the stdio MCP client, delegation rules, ds-flash/ds-pro dispatch subagents, and helper skills to send coding tasks to a running DeepSeek Harness Desktop instance.",
+  "license": "MIT",
+  "logo": "assets/logo.jpg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kaiye2343/dsh-codex-adapter"
+  },
+  "suggestedPrompts": [
+    "查看当前 DSH worker 配置与连通状态",
+    "查看正在运行的 DSH worker 任务和工作区锁",
+    "把这个模块的修改和单元测试交给 DSH worker 处理，完成后由我复查 diff"
+  ]
+}

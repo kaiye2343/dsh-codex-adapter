@@ -1,65 +1,59 @@
 ---
 name: dsh-playbook
-description: How to dispatch well — choosing flash vs pro, writing self-contained briefs, parallelism, verifying results, and guardrails
+description: How to dispatch well to DSH Hub workers — choosing flash vs pro, writing self-contained briefs, live steering, session continuation, parallelism, verifying results, and guardrails
 ---
 
-When the user asks how to dispatch work to DSH workers — tier choice, writing a brief, parallelism, verifying results, guardrails — answer from the playbook below. Point to the relevant section rather than reciting it whole.
+When the user asks how to dispatch work to DSH workers — tier choice, writing a brief, live steering, session continuation, parallelism, verifying results, guardrails — answer from the playbook below. Point to the relevant section rather than reciting it whole.
 
 # DSH Adapter — Dispatch Playbook
 
-How to delegate work to DSH workers well. The tool descriptions carry the mechanics; this playbook is the decision layer.
+How to delegate work to DSH workers cleanly through `dsh-adapter_hub`.
 
 ## 1. Choosing a worker
 
-**flash** — mechanical, well-scoped work:
-- Rename a symbol in one or two files and update the obvious call sites.
-- Read a config file and report the values of a few keys.
-- Add a unit test for an existing function, following the file's existing style.
-
-**pro** — multi-file work, debugging, design judgment:
-- Refactor a module that is used across the repo and update every caller.
-- Diagnose a flaky test or a race condition by reading logs and tracing the code.
-- Design a new API or file layout with tradeoffs to weigh, then implement it.
-
-When in doubt, start with flash: escalate_on_failure retries a failed blocking flash run once on pro, so evidence, not guesswork, decides.
-
-**worker="agy" / worker="grok"** is explicit opt-in. Set it only when the user explicitly asks for that CLI, never as a default. Two caveats to tell the user: grok refuses to start repo-local MCP servers in untrusted folders (global installs are unaffected; change directory or pass --trust), and agy runs with full approval because it has no workspace-scoped permission mode.
+- **`flash`** (default — global `tier_policy` defaults to `flash-only`) — general coding, mechanical edits, lookups/extraction, unit tests, and single- or multi-file implementation.
+- **`pro`** — optional heavier reasoning tier; only used when `tier_policy` is switched to `auto` or `pro-only` in DSH Settings (or overridden for the session via `dsh_worker_config`).
+- Leave `effort` omitted by default so the configured default (`high`) and per-model automatic effort clamping apply safely.
+- **`worker="agy"` / `worker="grok"`** is explicit opt-in only when the user explicitly requests that CLI.
 
 ## 2. Writing the brief
 
-The worker has zero conversation context. Every task string must be self-contained:
-
+Every worker starts with zero conversation context. Make `task` self-contained:
 - Absolute paths for every file and directory involved.
-- Exact acceptance criteria: what must be true when done, and how to verify it.
-- What NOT to touch (generated files, unrelated modules, lockfiles).
-- Never commit, push, or publish unless the user explicitly authorized it — write that into the brief.
+- Exact acceptance criteria and verification command/steps.
+- What NOT to touch (lockfiles, unrelated modules, generated files).
+- Explicit "do not commit, push, or publish" unless authorized.
 
-Bad: "fix the auth bug". Good: "In /abs/path/repo/src/auth.ts the token refresh throws on 401 when the session expires; make it retry once and fail loudly, add a test in /abs/path/repo/test/auth.test.ts, and run `npm test`. Touch only auth.ts and its test. Do not commit."
+## 3. Live oversight & persistent session continuation
 
-## 3. Parallelism
+- **Blocking short task**: `dsh_run_worker`.
+- **Long task with live observation**: `dsh_spawn_worker` → `dsh_worker_watch(after=<cursor>)` → `dsh_worker_result`.
+- **Correcting a running worker**: `dsh_worker_message` (`mode: "steer"` queues at next step boundary; `mode: "interrupt"` aborts current turn immediately and delivers the correction without losing the session).
+- **Review fixes / follow-up**: `dsh_worker_continue(job_id, text)` resumes the exact same DSH session (warm within `idle_release_seconds`, cold via `agents.resume` afterwards). Keep chains short (~1–3 follow-up rounds) to prevent context drift.
 
-- Default: one worker per repo/workspace. The cwd advisory lock enforces this — a second dispatch into a held workspace is refused with the holder's job id, not queued.
-- Parallel workers in one repo are only safe with explicitly disjoint file territories AND a named owner for every seam where the two halves meet. Unowned seams are where integration gaps happen; write the seam owner's name into each brief.
-- allow_concurrent_cwd: true is only for read-only tasks. It is never a license for two writers.
+## 4. Parallelism & guardrails
 
-## 4. Verifying results
+- Default: one writer per workspace (`cwd` advisory lock refuses concurrent writers with holder info).
+- Pass `allow_concurrent_cwd: true` **only** for read-only tasks.
+- Origin-chain depth cap defaults to 3 to prevent recursive delegation loops.
 
-- Trust artifacts, not claims. Check which files actually changed (git status / git diff) and run the verify scripts or tests the brief demanded.
-- A hub restart can orphan a job that then looks finished: if a result seems missing or stale, verify against the working tree and re-check dsh_worker_status before trusting the summary.
-- Require workers to report unverified claims honestly ("I did not run the tests") rather than simulating success. A "done" summary is not proof.
+## 5. Verifying results
 
-## 5. Guardrails you may hit
+- Trust artifacts (`git status`, `git diff`, test runs), never just the worker's final summary.
+- Every worker session is also inspectable directly inside the DSH Desktop Web UI.
 
-- Origin-chain depth cap (3): worker→worker nesting deeper than 3 hops is refused; a cycle (the same backend + cwd appearing twice in the chain) is refused too. These refuse rather than queue — the fix is to wait, or to re-scope the task so a worker does not spawn another worker, never to bypass.
-- cwd lock refusal: the error names the holder (job id, backend, start time). Fix: wait for that job to settle, cancel it with dsh_worker_cancel, or re-scope to a different workspace. Refusals are readable errors, not bugs.
+## 6. Tool quick reference (`dsh-adapter_hub`)
 
-## 6. Tool quick reference
-
-| Tool | One line |
-|---|---|
-| `dsh_run_worker` | Run one task and block until it finishes; flash for mechanical work, pro for judgment. |
-| `dsh_spawn_worker` | Start a task in the background for fan-out; returns a job id, not a result. |
-| `dsh_worker_status` | Live progress of all jobs plus the cwd advisory locks. |
-| `dsh_worker_result` | Fetch a job's final result, optionally waiting wait_seconds. |
-| `dsh_worker_cancel` | Terminate a running job and release its cwd lock. |
-| `dsh_worker_config` | Read/set session defaults (default_tier, default_effort, mode, default_timeout_seconds, tier_policy, escalate_on_failure) and list worker_profiles. |
+| Tool | Purpose |
+| :--- | :--- |
+| `dsh_run_worker` | Run one task and block until finished |
+| `dsh_spawn_worker` | Start a task in the background; returns `job_id` |
+| `dsh_worker_status` | Live jobs, current tool, tokens, workspace locks |
+| `dsh_worker_result` | Fetch final result (optionally waiting) |
+| `dsh_worker_watch` | Stream live tool calls/results/text with cursor |
+| `dsh_worker_log` | Read bounded event ring of one job |
+| `dsh_worker_message` | Steer or interrupt a running worker |
+| `dsh_worker_continue` | Continue a settled worker in the same DSH session |
+| `dsh_worker_cancel` | Cancel a job and release its cwd lock |
+| `dsh_worker_config` | Read/update session tier, effort, route, policy |
+| `dsh_worker_probe` | Test one configured provider/model route |

@@ -6,7 +6,7 @@
 
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -100,5 +100,48 @@ test('a CLI on PATH counts as host software even without config files', () => {
     process.env.PATH = oldPath;
     rmSync(bin, { recursive: true, force: true });
     rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test('installAgy installs unified plugin bundle and migrates legacy loose files', () => {
+  const agyHome = mkdtempSync(join(tmpdir(), 'dsh-adapter-agy-bundle-'));
+  try {
+    // Seed legacy loose install to verify clean migration.
+    mkdirSync(join(agyHome, '.gemini', 'config', 'agents'), { recursive: true });
+    mkdirSync(join(agyHome, '.gemini', 'config', 'skills', 'dsh-config'), { recursive: true });
+    writeFileSync(join(agyHome, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: { 'dsh-adapter': { command: 'node', args: ['old.mjs'] } } }));
+    writeFileSync(join(agyHome, '.gemini', 'config', 'agents', 'ds-flash.md'), 'old');
+    writeFileSync(join(agyHome, '.gemini', 'config', 'skills', 'dsh-config', 'SKILL.md'), 'old');
+
+    const res = install.installAgy({ home: agyHome });
+    assert.equal(res.ok, true);
+    const pluginDir = join(agyHome, '.gemini', 'config', 'plugins', 'dsh-adapter');
+    for (const rel of [
+      'plugin.json',
+      'mcp_config.json',
+      'mcp/server.mjs',
+      'assets/logo.jpg',
+      'rules/AGENTS.md',
+      'agents/ds-flash.md',
+      'agents/ds-pro.md',
+      'skills/dsh-config/SKILL.md',
+      'skills/dsh-status/SKILL.md',
+      'skills/dsh-playbook/SKILL.md',
+      'README.md',
+      'README.zh-CN.md',
+    ]) {
+      assert.equal(existsSync(join(pluginDir, rel)), true, `missing bundled file: ${rel}`);
+    }
+    const legacyMcp = JSON.parse(readFileSync(join(agyHome, '.gemini', 'config', 'mcp_config.json'), 'utf8'));
+    assert.equal(legacyMcp.mcpServers['dsh-adapter'], undefined);
+    assert.equal(existsSync(join(agyHome, '.gemini', 'config', 'agents', 'ds-flash.md')), false);
+    assert.equal(install.installStatus({ home: agyHome }).agy.installed, true);
+
+    const un = install.uninstallAgy({ home: agyHome });
+    assert.equal(un.ok, true);
+    assert.equal(existsSync(pluginDir), false);
+    assert.equal(install.installStatus({ home: agyHome }).agy.installed, false);
+  } finally {
+    rmSync(agyHome, { recursive: true, force: true });
   }
 });

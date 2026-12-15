@@ -5,7 +5,7 @@
 <h1 align="center">DSH Adapter</h1>
 
 <p align="center">
-  <sub>Independent fork of <a href="https://github.com/ZSeven-W/dsh-crew">dsh-crew</a> (MIT) &mdash; see <a href="./NOTICE">NOTICE</a>.</sub>
+  <sub>A fork of a fork: original <a href="https://github.com/ZSeven-W/dsh-crew">ZSeven-W/dsh-crew</a> &rarr; first fork <a href="https://github.com/zx-yk/dsh-codex-adapter">zx-yk/dsh-codex-adapter</a> &rarr; this second fork <a href="https://github.com/kaiye2343/dsh-codex-adapter">kaiye2343/dsh-codex-adapter</a> (adapted for DSH 0.3.x (&lt; 0.4.0), third-party model provider plugins, and unified Antigravity plugin packaging). MIT &mdash; see <a href="./NOTICE">NOTICE</a>.</sub>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>npm: <code>@zoraxylia/dsh-codex-adapter</code> &middot; Latest: <code data-adapter-version>0.2.14</code> &middot; Requires DSH <code>0.2.2-rc.1+</code> running (hub mode)</sub>
+  <sub>Fork: <code>kaiye2343/dsh-codex-adapter</code> &middot; Latest: <code data-adapter-version>0.2.14</code> &middot; Requires DSH <code>0.2.2-rc.1+</code> running (hub mode)</sub>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/zx-yk/dsh-codex-adapter?color=64748b" alt="License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/kaiye2343/dsh-codex-adapter?color=64748b" alt="License" /></a>
   <img src="https://img.shields.io/badge/DSH-hub--only-4c8dff" alt="Hub only" />
 </p>
 
@@ -33,7 +33,7 @@
 </p>
 <p align="center"><sub>Settings &rarr; DSH Adapter &rarr; Integrations: one row per host, with a status dot and an inline result for every action.</sub></p>
 
-> Compatibility: tested against DSH `0.2.2-rc.5`. Older hosts keep ordinary dispatch but may not expose `agents.resume` / `agent.steer`, so `dsh_worker_continue` and `dsh_worker_message` fail closed. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+> Compatibility: tested on DSH `0.3.0-rc.2`, supporting `0.2.2-rc.1+` through `< 0.4.0` (all `0.3.x` releases). This fork adds DSH 0.3 route-level `auth`/`peer` gating, Cordis 4 strict-inject-safe version detection, and 7-level reasoning effort clamping (including `xhigh`) for third-party model provider plugins. Older hosts keep ordinary dispatch but may not expose `agents.resume` / `agent.steer`, so `dsh_worker_continue` and `dsh_worker_message` fail closed. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Worker sessions
 
@@ -53,13 +53,16 @@ The orchestrator keeps its own model and its own plan. The work runs on a real D
 
 ## Quick start
 
-1. **Install the plugin into DSH**
+1. **Install this fork into DSH**
 
    ```bash
-   dsh plugin --profile desktop add @zoraxylia/dsh-codex-adapter
+   git clone https://github.com/kaiye2343/dsh-codex-adapter.git
+   cd dsh-codex-adapter
+   pnpm install && npm run build
+   dsh plugin --profile desktop add link:"$(pwd)"
    ```
 
-   (The marketplace install is the same package; either way the plugin lands in the DSH profile.)
+   (Upstream npm package `@zoraxylia/dsh-codex-adapter` installs the original release; use this fork for DSH `0.3.x (< 0.4.0)` and the unified Antigravity plugin bundle.)
 
 2. **Start DSH, then open Settings &rarr; DSH Adapter**
 
@@ -71,7 +74,8 @@ The orchestrator keeps its own model and its own plan. The work runs on a real D
    |---|---|
    | Claude Code | A directory marketplace + enabled plugin in `~/.claude/settings.json`, MCP permissions, optional statusline HUD |
    | Codex | `ds-flash` / `ds-pro` agent roles in `~/.codex/agents`, prompts, and a global `[mcp_servers.dsh-adapter]` entry (toggleable) |
-   | Antigravity / Grok | MCP server registration for that CLI |
+   | Antigravity | Installs a unified plugin bundle to `~/.gemini/config/plugins/dsh-adapter/` (thin MCP client `dsh-adapter_hub`, `rules/AGENTS.md`, `ds-flash` / `ds-pro` subagents, and 3 skills — see [agy/README.md](./agy/README.md)) and migrates legacy loose entries |
+   | Grok | MCP server registration, agents, and slash commands for Grok CLI |
 
    Restart the host client once. Codex desktop and the Codex CLI both read the same `~/.codex`, so one install covers both.
 
@@ -146,6 +150,10 @@ The plugin's marketplace entry exposes the same tools. Ask for a worker, or use 
 /dsh-config      # session-level tier / mode / route settings
 ```
 
+### Antigravity
+
+Click **Settings &rarr; DSH Adapter &rarr; Integrations &rarr; Install / Update Antigravity** to sync the unified client plugin bundle to `~/.gemini/config/plugins/dsh-adapter/` (thin MCP client `dsh-adapter_hub`, routing rule, `ds-flash` / `ds-pro` subagents, and 3 skills) so everything can be toggled as one plugin. See [agy/README.md](./agy/README.md) for details.
+
 ### Tool surface
 
 | Tool | Purpose |
@@ -184,10 +192,10 @@ npm run caps:sync -- --provider <id> --write   # write them into the DSH profile
 |---|---|---|
 | `mode` | `hub` | `hub` requires DSH; `auto` falls back to standalone; `standalone` never uses the hub |
 | `default_tier` | `flash` | Tier used when a dispatch does not name one |
-| `default_effort` | `high` | `off` / `high` / `max` |
+| `default_effort` | `high` | `off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max` (clamped per model) |
 | `default_timeout_seconds` | `1800` | Per-task cap (enforced by the hub) |
 | `stall_timeout_seconds` | `600` | Fail a hub job that emits no session event for this long |
-| `tier_policy` | `auto` | `flash-only` / `pro-only` clamp every dispatch |
+| `tier_policy` | `flash-only` | Defaults to `flash-only` (flash tier only); switch to `auto` or `pro-only` in Settings |
 | `escalate_on_failure` | `false` | Retry a failed flash run once on pro |
 | `preset_flash` / `preset_pro` | `default` | Agent preset mounted for hub workers |
 | `idle_release_seconds` | `300` | How long a settled job's warm session is kept; 0 releases it immediately |
@@ -212,9 +220,9 @@ Pasted images stay visible in the conversation and reach a text-only model as a 
 
 - **Live board** — grouped by workspace, with status, step, current tool, tokens and a per-job task cell. Click a row to expand its event stream (tool calls with arguments, results, assistant text) and keep it updating every 2s while the job runs.
 - **Durable history** — terminal jobs are appended once to `~/.config/dsh-adapter/history.jsonl` (2000 records / 8 MB cap) and served by `GET /history` with tier / status / source filters, paging and aggregates. Existing status shards are imported on first run.
-- **Version and updates** — the settings panel asks npm directly (the marketplace can lag) and shows the installed version next to the latest published one, with the upgrade and rollback commands. The plugin installs nothing itself: installing and rolling back is always `dsh plugin`.
+- **Version and updates** — the settings panel checks `kaiye2343/dsh-codex-adapter` (`main` on GitHub) directly and shows the installed version (with commit) next to the latest, updating via `git pull --ff-only origin main && npm run build` (rollback: `git checkout <commit-or-tag> && npm run build`). The plugin installs nothing itself; restart DSH after rebuilding.
 - **Guardrails** — worker→worker nesting is capped by an origin chain (default depth 3), and a second writer on a workspace another job holds is refused with the holder's info instead of being queued.
-- **Route trust** — every hub HTTP route first asks DSH's `ctx.connection.requestRejection()` for a verdict (Host/Origin fence plus browser authentication), so a page open in the user's browser cannot drive the loopback API. The bundled MCP client is loopback-only and sends no browser markers, so its local channel keeps working.
+- **Route trust** — on DSH `0.3.0+`, every hub HTTP route uses route-level `hubRouteAuth` + `peer` gating (allowing loopback non-browser clients with a valid `x-dsh-adapter-token` while enforcing DSH's browser auth and Host/Origin fence on all other requests), falling back to `ctx.connection.requestRejection()` on `0.2.2`. Browser pages cannot drive the loopback API, while the bundled MCP client keeps working.
 
 ## Architecture
 
@@ -260,4 +268,4 @@ The repository is its own Claude Code marketplace (`.claude-plugin/`), and the C
 
 ## License
 
-MIT. Forked from [ZSeven-W/dsh-crew](https://github.com/ZSeven-W/dsh-crew); upstream copyright and attribution are preserved in [NOTICE](./NOTICE) and the original [LICENSE](./LICENSE).
+MIT. Forked from [zx-yk/dsh-codex-adapter](https://github.com/zx-yk/dsh-codex-adapter) and [ZSeven-W/dsh-crew](https://github.com/ZSeven-W/dsh-crew); upstream copyright and attribution are preserved in [NOTICE](./NOTICE) and the original [LICENSE](./LICENSE).

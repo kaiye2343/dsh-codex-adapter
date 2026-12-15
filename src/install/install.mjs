@@ -56,10 +56,15 @@ function writeAtomic(file, data) {
 }
 
 function readJson(file, fallback, strict = false) {
-  try { return JSON.parse(readFileSync(file, 'utf8')); }
+  try {
+    const raw = readFileSync(file, 'utf8');
+    if (raw.trim() === '') return fallback;
+    return JSON.parse(raw);
+  }
   catch (error) {
-    // A missing file is a fresh install. A file we cannot parse is NOT empty:
-    // silently returning {} and then writing would erase the user's settings.
+    // A missing or empty file is a fresh install. A non-empty file we cannot
+    // parse is NOT empty: silently returning {} and then writing would erase
+    // the user's settings.
     if (error?.code === 'ENOENT') return fallback;
     if (strict) throw new Error(`cannot parse ${file}: ${error?.message ?? error}`);
     return fallback;
@@ -144,7 +149,7 @@ function CONFIG_DIR_HOME() { return join(homedir(), '.config', 'dsh-adapter'); }
 
 export const GLOBAL_CONFIG_DEFAULTS = {
   default_tier: 'flash',
-  default_effort: 'max',
+  default_effort: 'high',
   // hub-only by default: the packaged plugin ships no SDK/runtime, so a
   // silent standalone fallback can only fail. Users who want it opt in.
   mode: 'hub',
@@ -155,9 +160,11 @@ export const GLOBAL_CONFIG_DEFAULTS = {
   // Keep a settled hub agent warm this long for dsh_worker_continue.
   idle_release_seconds: 300,
   hub_url: 'http://127.0.0.1:3080',
-  // auto = orchestrator picks the tier; flash-only / pro-only clamp every
-  // dispatch to one tier at the tool layer regardless of what was requested.
-  tier_policy: 'auto',
+  // flash-only is the current default because flash outperforms pro; users
+  // can switch to auto or pro-only in settings. flash-only / pro-only clamp
+  // every dispatch to one tier at the tool layer regardless of what was
+  // requested.
+  tier_policy: 'flash-only',
   // Register the MCP server globally in ~/.codex/config.toml so the Codex
   // desktop client (which has no subagent spawn UI) can call the worker tools.
   codex_global_mcp: true,
@@ -198,8 +205,9 @@ export const GLOBAL_CONFIG_DEFAULTS = {
   upstream_caps: {},
   // How long an upstream catalog stays authoritative, in seconds.
   caps_ttl_seconds: 21600,
-  // Hub-mode agent preset per tier: 'default' follows the DSH roster default.
-  preset_flash: 'minimal',
+  // Hub-mode agent preset per tier: 'default' follows the DSH roster default
+  // and gives flash workers the standard native file tools.
+  preset_flash: 'default',
   preset_pro: 'default',
 };
 
@@ -350,8 +358,10 @@ export function installStatus({ home = homedir() } = {}) {
   const hudWired = typeof settings.statusLine?.command === 'string'
     && settings.statusLine.command.includes('worker-segment.sh');
   const codexInstalled = existsSync(join(codexDir(home), 'agents', 'ds-flash.toml'));
+  const agyPluginDir = join(home, '.gemini', 'config', 'plugins', 'dsh-adapter');
   const agyMcp = readJson(join(home, '.gemini', 'config', 'mcp_config.json'), {});
-  const agyInstalled = !!(agyMcp.mcpServers && agyMcp.mcpServers['dsh-adapter'])
+  const agyInstalled = existsSync(join(agyPluginDir, 'plugin.json'))
+    || !!(agyMcp.mcpServers && agyMcp.mcpServers['dsh-adapter'])
     || existsSync(join(home, '.gemini', 'config', 'agents', 'ds-flash.md'));
   const grokTxt = readText(join(home, '.grok', 'config.toml'));
   const grokInstalled = hasTomlTable(grokTxt, 'mcp_servers.dsh-adapter')
@@ -672,66 +682,102 @@ export function installCodex({ home = homedir(), scope, globalMcp = true } = {})
   return { ok: true, actions };
 }
 
-// ---------- agy (Antigravity CLI) ----------
-// Global MCP config: ~/.gemini/config/mcp_config.json
-//   { "mcpServers": { "<name>": { "command", "args", "disabled", "env"? } } }
-// Global agents: ~/.gemini/config/agents/<name>.md (frontmatter: name,
-//   description required; model flash|pro, subagent, tools, ... optional).
-// Global skills: ~/.gemini/config/skills/<name>/SKILL.md.
-// After a server runs once, agy keeps tool-schema caches under
-// ~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/mcp/<name>/ —
-// uninstall removes those too.
+// ---------- agy (Antigravity Desktop / IDE / CLI) ----------
+// Unified Antigravity plugin bundle: ~/.gemini/config/plugins/dsh-adapter/
+//   plugin.json, mcp_config.json (server "hub" -> dsh-adapter_hub), mcp/server.mjs,
+//   assets/logo.jpg, rules/AGENTS.md, agents/*.md, skills/*/SKILL.md, README*.md.
+// Installing also migrates/cleans legacy loose entries in ~/.gemini/config/.
+
+const AGY_PLUGIN_NAME = 'dsh-adapter';
 
 export function installAgy({ home = homedir() } = {}) {
   const actions = [];
   const serverPath = join(ROOT, 'lib', 'server.mjs');
-  if (!existsSync(serverPath)) {
-    actions.push(`warning: ${serverPath} missing — run pnpm build:mcp so the registered server can start`);
+  const agySrc = join(ROOT, 'agy');
+  const pluginDir = join(home, '.gemini', 'config', 'plugins', AGY_PLUGIN_NAME);
+  mkdirSync(pluginDir, { recursive: true });
+
+  // 1. Copy bundled MCP server into ${PLUGIN_ROOT}/mcp/server.mjs.
+  const bundledServer = join(pluginDir, 'mcp', 'server.mjs');
+  if (existsSync(serverPath)) {
+    mkdirSync(dirname(bundledServer), { recursive: true });
+    copyFileSync(serverPath, bundledServer);
+    actions.push(`mcp-bundle: ${bundledServer}`);
+  } else {
+    actions.push(`warning: ${serverPath} missing — run pnpm build:mcp so the plugin MCP server can start`);
   }
 
-  // 1. MCP server entry (idempotent; existing entry is replaced).
-  const mcpFile = join(home, '.gemini', 'config', 'mcp_config.json');
-  mkdirSync(dirname(mcpFile), { recursive: true });
-  const bak = backup(mcpFile);
-  if (bak) actions.push(`backup: ${bak}`);
-  const cfg = readJson(mcpFile, {}, true);
-  if (!cfg.mcpServers || typeof cfg.mcpServers !== 'object' || Array.isArray(cfg.mcpServers)) cfg.mcpServers = {};
-  const launcher = resolveNodeLauncher();
-  cfg.mcpServers['dsh-adapter'] = {
-    command: launcher.command,
-    args: [serverPath],
-    disabled: false,
-    ...(launcher.env ? { env: launcher.env } : {}),
-  };
-  writeAtomic(mcpFile, JSON.stringify(cfg, null, 2) + '\n');
-  actions.push(`mcp: registered dsh-adapter (${launcher.source} launcher) in ${mcpFile}`);
-
-  // 2. Agent definitions (no path rendering needed — agy reads the global MCP
-  //    config itself, so the roles never embed a server path).
-  const agentsDir = join(home, '.gemini', 'config', 'agents');
-  mkdirSync(agentsDir, { recursive: true });
-  for (const f of ['ds-flash.md', 'ds-pro.md']) {
-    const dest = join(agentsDir, f);
-    const b = backup(dest);
-    if (b) actions.push(`backup: ${b}`);
-    writeAtomic(dest, readFileSync(join(ROOT, 'agy', 'agents', f), 'utf8'));
-    actions.push(`agent: ${dest}`);
-  }
-
-  // 3. Skills (agy's command/prompt packaging — /skills in the CLI).
-  for (const s of ['dsh-config', 'dsh-status', 'dsh-playbook']) {
-    const dest = join(home, '.gemini', 'config', 'skills', s, 'SKILL.md');
+  // 2. Write plugin manifest, avatar, bilingual READMEs, and always-on routing rule.
+  const copyFileIntoPlugin = (srcRel, destRel = srcRel) => {
+    const src = join(agySrc, srcRel);
+    if (!existsSync(src)) return;
+    const dest = join(pluginDir, destRel);
     mkdirSync(dirname(dest), { recursive: true });
-    const b = backup(dest);
-    if (b) actions.push(`backup: ${b}`);
-    writeAtomic(dest, readFileSync(join(ROOT, 'agy', 'skills', s, 'SKILL.md'), 'utf8'));
-    actions.push(`skill: ${dest}`);
+    copyFileSync(src, dest);
+    actions.push(`plugin: ${dest}`);
+  };
+  copyFileIntoPlugin('plugin.json');
+  copyFileIntoPlugin(join('assets', 'logo.jpg'));
+  copyFileIntoPlugin(join('rules', 'AGENTS.md'));
+  copyFileIntoPlugin('README.md');
+  copyFileIntoPlugin('README.zh-CN.md');
+
+  // 3. Write plugin-scoped mcp_config.json (exposes MCP server "dsh-adapter_hub").
+  const launcher = resolveNodeLauncher();
+  const pluginMcpFile = join(pluginDir, 'mcp_config.json');
+  const pluginMcp = {
+    mcpServers: {
+      hub: {
+        command: launcher.command,
+        args: ['${PLUGIN_ROOT}/mcp/server.mjs'],
+        ...(launcher.env ? { env: launcher.env } : {}),
+      },
+    },
+  };
+  writeAtomic(pluginMcpFile, JSON.stringify(pluginMcp, null, 2) + '\n');
+  actions.push(`mcp: wrote plugin mcp_config.json (${launcher.source} launcher -> dsh-adapter_hub)`);
+
+  // 4. Bundle agent definitions inside plugin.
+  for (const f of ['ds-flash.md', 'ds-pro.md']) {
+    copyFileIntoPlugin(join('agents', f));
+  }
+
+  // 5. Bundle skills inside plugin.
+  for (const s of ['dsh-config', 'dsh-status', 'dsh-playbook']) {
+    copyFileIntoPlugin(join('skills', s, 'SKILL.md'));
+  }
+
+  // 6. Clean up legacy loose installs so Antigravity sees no duplicate MCP / agents / skills.
+  const legacyMcpFile = join(home, '.gemini', 'config', 'mcp_config.json');
+  const legacyCfg = readJson(legacyMcpFile, null, false);
+  if (legacyCfg?.mcpServers && typeof legacyCfg.mcpServers === 'object' && !Array.isArray(legacyCfg.mcpServers) && legacyCfg.mcpServers['dsh-adapter']) {
+    backup(legacyMcpFile);
+    delete legacyCfg.mcpServers['dsh-adapter'];
+    writeAtomic(legacyMcpFile, JSON.stringify(legacyCfg, null, 2) + '\n');
+    actions.push(`migrated: removed legacy loose dsh-adapter entry from ${legacyMcpFile}`);
+  }
+  for (const f of ['ds-flash.md', 'ds-pro.md']) {
+    const p = join(home, '.gemini', 'config', 'agents', f);
+    if (existsSync(p)) { rmSync(p, { force: true }); actions.push(`migrated: removed legacy agent ${p}`); }
+  }
+  for (const s of ['dsh-config', 'dsh-status', 'dsh-playbook']) {
+    const dir = join(home, '.gemini', 'config', 'skills', s);
+    if (existsSync(join(dir, 'SKILL.md'))) {
+      rmSync(dir, { recursive: true, force: true });
+      actions.push(`migrated: removed legacy skill ${dir}`);
+    }
   }
   return { ok: true, actions };
 }
 
 export function uninstallAgy({ home = homedir() } = {}) {
   const actions = [];
+
+  const pluginDir = join(home, '.gemini', 'config', 'plugins', AGY_PLUGIN_NAME);
+  if (existsSync(pluginDir)) {
+    rmSync(pluginDir, { recursive: true, force: true });
+    actions.push(`removed plugin: ${pluginDir}`);
+  }
 
   const mcpFile = join(home, '.gemini', 'config', 'mcp_config.json');
   const cfg = readJson(mcpFile, null, true);
@@ -763,10 +809,12 @@ export function uninstallAgy({ home = homedir() } = {}) {
 
   // Tool-schema caches (regenerable — agy re-creates them on next server use).
   for (const flavour of ['antigravity', 'antigravity-cli', 'antigravity-ide']) {
-    const p = join(home, '.gemini', flavour, 'mcp', 'dsh-adapter');
-    if (existsSync(p)) {
-      rmSync(p, { recursive: true, force: true });
-      actions.push(`removed mcp cache: ${p}`);
+    for (const cacheName of ['dsh-adapter', 'dsh-adapter_hub']) {
+      const p = join(home, '.gemini', flavour, 'mcp', cacheName);
+      if (existsSync(p)) {
+        rmSync(p, { recursive: true, force: true });
+        actions.push(`removed mcp cache: ${p}`);
+      }
     }
   }
 

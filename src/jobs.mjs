@@ -151,7 +151,7 @@ export function registerJob(job) {
   return job;
 }
 
-export async function startJob({ task, tier = 'flash', effort = 'max', cwd, maxTokens = 49_152, timeoutMs = 1_800_000, source = 'api', origin = null, allowConcurrentCwd = false, provider, model }) {
+export async function startJob({ task, tier = 'flash', effort = 'high', cwd, maxTokens = 49_152, timeoutMs = 1_800_000, source = 'api', origin = null, allowConcurrentCwd = false, provider, model }) {
   const tierInfo = TIERS[tier];
   if (!tierInfo) throw new Error(`unknown tier "${tier}" (expected: ${Object.keys(TIERS).join(', ')})`);
   // The caller (the MCP server, which owns session-level config) may bind this
@@ -160,7 +160,7 @@ export async function startJob({ task, tier = 'flash', effort = 'max', cwd, maxT
   // rather than dispatching to "". See tier-binding.mjs and issue #10.
   const dispatchProvider = typeof provider === 'string' && provider.trim() !== '' ? provider.trim() : 'deepseek-official';
   const dispatchModel = typeof model === 'string' && model.trim() !== '' ? model.trim() : tierInfo.model;
-  if (!['off', 'high', 'max'].includes(effort)) throw new Error(`unknown effort "${effort}" (expected: off, high, max)`);
+  if (!['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) throw new Error(`unknown effort "${effort}" (expected: off, minimal, low, medium, high, xhigh, max)`);
 
   const workspace = resolve(cwd ?? process.cwd());
   const id = `job-${nextId++}-${process.pid.toString(36)}-${Date.now().toString(36)}`;
@@ -209,7 +209,7 @@ export async function startJob({ task, tier = 'flash', effort = 'max', cwd, maxT
 
     if (!existsSync(RUNTIME_BIN)) {
       throw new Error(PACKAGED
-        ? `the bundled DSH runtime is missing at ${RUNTIME_BIN}; reinstall the plugin (dsh plugin add @zoraxylia/dsh-codex-adapter) or use hub mode`
+        ? `the bundled DSH runtime is missing at ${RUNTIME_BIN}; reinstall the plugin (from kaiye2343/dsh-codex-adapter) or use hub mode`
         : `dsh-jsonrpc-agent not installed at ${RUNTIME_BIN}; run pnpm install in ${ROOT}`);
     }
     const dotEnv = loadDotEnv();
